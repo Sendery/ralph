@@ -1,15 +1,113 @@
 #!/bin/bash
 # Ralph Wiggum - Long-running AI agent loop
-# Usage: ./ralph.sh [--tool amp|claude] [max_iterations]
+# Usage: ./ralph.sh [--tool amp|claude] [--quota] [max_iterations]
 
 set -e
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Colors for terminal output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
+CYAN='\033[0;36m'
+BOLD='\033[1m'
+NC='\033[0m' # No Color
+
+# Function to display quota table
+display_quota_table() {
+  local usage_file="$SCRIPT_DIR/usage_stats.json"
+
+  # Check for jq dependency
+  if ! command -v jq &> /dev/null; then
+    echo -e "${RED}Error: 'jq' is required but not installed.${NC}"
+    echo "Install with: sudo apt install jq (Debian/Ubuntu) or brew install jq (macOS)"
+    exit 1
+  fi
+
+  # Run the collection script
+  echo -e "${CYAN}Collecting usage statistics from all AI tools...${NC}"
+  echo ""
+  bash "$SCRIPT_DIR/scripts/collect-usage.sh" "$usage_file" > /dev/null 2>&1 || {
+    echo -e "${RED}Error: Failed to collect usage statistics${NC}"
+    exit 1
+  }
+
+  if [ ! -f "$usage_file" ]; then
+    echo -e "${RED}Error: Usage stats file not found${NC}"
+    exit 1
+  fi
+
+  # Read timestamp
+  local timestamp
+  timestamp=$(jq -r '.timestamp' "$usage_file")
+
+  # Print header
+  echo -e "${BOLD}╔════════════════════════════════════════════════════════════════╗${NC}"
+  echo -e "${BOLD}║                    AI Tool Quota Status                        ║${NC}"
+  echo -e "${BOLD}╠════════════════════════════════════════════════════════════════╣${NC}"
+  printf "${BOLD}║${NC} %-10s │ %-8s │ %-8s │ %-10s │ %-12s ${BOLD}║${NC}\n" "Tool" "Balance" "Quota" "Available" "Status"
+  echo -e "${BOLD}╠════════════════════════════════════════════════════════════════╣${NC}"
+
+  # Read and display each tool
+  local tools_count
+  tools_count=$(jq '.tools | length' "$usage_file")
+
+  for i in $(seq 0 $((tools_count - 1))); do
+    local tool balance quota available error
+    tool=$(jq -r ".tools[$i].tool" "$usage_file")
+    balance=$(jq -r ".tools[$i].balance" "$usage_file")
+    quota=$(jq -r ".tools[$i].quota" "$usage_file")
+    available=$(jq -r ".tools[$i].available" "$usage_file")
+    error=$(jq -r ".tools[$i].error // empty" "$usage_file")
+
+    # Determine color based on balance and availability
+    local color status_text
+    if [ "$available" = "true" ]; then
+      if [ "$balance" -ge 50 ]; then
+        color="${GREEN}"
+        status_text="Good"
+      elif [ "$balance" -ge 20 ]; then
+        color="${YELLOW}"
+        status_text="Low"
+      else
+        color="${RED}"
+        status_text="Critical"
+      fi
+    else
+      color="${RED}"
+      status_text="Unavailable"
+    fi
+
+    # Format available as Yes/No
+    local avail_text
+    if [ "$available" = "true" ]; then
+      avail_text="${GREEN}Yes${NC}"
+    else
+      avail_text="${RED}No${NC}"
+    fi
+
+    printf "${BOLD}║${NC} ${color}%-10s${NC} │ %7s%% │ %7s%% │ %-10b │ ${color}%-12s${NC} ${BOLD}║${NC}\n" \
+      "$tool" "$balance" "$quota" "$avail_text" "$status_text"
+  done
+
+  echo -e "${BOLD}╚════════════════════════════════════════════════════════════════╝${NC}"
+  echo ""
+  echo -e "${CYAN}Last updated: ${timestamp}${NC}"
+  echo -e "${CYAN}Data saved to: ${usage_file}${NC}"
+}
 
 # Parse arguments
 TOOL="amp"  # Default to amp for backwards compatibility
 MAX_ITERATIONS=10
+SHOW_QUOTA=false
 
 while [[ $# -gt 0 ]]; do
   case $1 in
+    --quota)
+      SHOW_QUOTA=true
+      shift
+      ;;
     --tool)
       TOOL="$2"
       shift 2
@@ -28,12 +126,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# If --quota flag is set, display quota and exit
+if [ "$SHOW_QUOTA" = true ]; then
+  display_quota_table
+  exit 0
+fi
+
 # Validate tool choice
 if [[ "$TOOL" != "amp" && "$TOOL" != "claude" ]]; then
   echo "Error: Invalid tool '$TOOL'. Must be 'amp' or 'claude'."
   exit 1
 fi
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
 PRD_FILE="$SCRIPT_DIR/prd.json"
 PROGRESS_FILE="$SCRIPT_DIR/progress.txt"
 ARCHIVE_DIR="$SCRIPT_DIR/archive"
