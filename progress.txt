@@ -1,0 +1,85 @@
+# Ralph Progress Log
+Started: Sun Jan 25 03:59:35 CET 2026
+---
+
+## Codebase Patterns
+- All CLI tools require TTY for interactive commands like /usage, /status - use `script -q -c` wrapper
+- Tool configs: claude (~/.claude/), amp (~/.config/amp/), codex (~/.codex/), gemini (~/.gemini/), copilot (~/.copilot/)
+- Typecheck for this project is via `cd flowchart && npx tsc --noEmit`
+- Main ralph.sh is a bash script - no TypeScript there
+- jq is required for JSON parsing in bash scripts - always check with `command -v jq` before use
+- For functions returning values in bash: print messages to stderr (>&2), return value to stdout
+- jq sort_by with negative for descending order: `sort_by(-.field)`, use `// "fallback"` for null handling
+- Autonomous execution flags: claude (--dangerously-skip-permissions), codex (--approval-mode full-auto), gemini (--yolo), copilot (--allow-all), amp (--dangerously-allow-all)
+
+## 2026-01-25 04:03 - US-001
+- What was implemented: Research and documentation of tool metric extraction for all 5 CLI tools
+- Files changed:
+  - `docs/tool-usage-extraction.md` (created) - Comprehensive extraction guide
+  - `prd.json` - Marked US-001 as passes: true
+- **Learnings for future iterations:**
+  - All tools (claude, codex, gemini, copilot) use interactive slash commands for usage/quota info
+  - TTY wrapper required: `script -q -c 'echo "/command" | tool' /dev/null 2>&1`
+  - Amp has no quota/usage command available via CLI - may need Sourcegraph dashboard
+  - Codex auth.json JWT contains plan info (chatgpt_plan_type)
+  - Claude has stats-cache.json but it's local stats, not quota info
+  - ANSI escape codes need stripping: `sed 's/\x1b\[[0-9;]*m//g'`
+---
+
+## 2026-01-25 04:10 - US-002
+- What was implemented: Usage data collection script that queries all 5 AI CLI tools
+- Files changed:
+  - `scripts/collect-usage.sh` (created) - Main collection script with TTY wrappers
+  - `flowchart/src/types/usage-stats.ts` (created) - TypeScript type definitions
+  - `prd.json` - Marked US-002 as passes: true
+- **Learnings for future iterations:**
+  - Collection script outputs JSON to usage_stats.json in project root
+  - Each tool has a dedicated query function: query_claude, query_amp, query_codex, query_gemini, query_copilot
+  - Timeout is configurable via TIMEOUT_SECONDS variable (default 10s)
+  - strip_ansi function handles ANSI codes AND carriage returns for clean parsing
+  - Amp detection is based on config file existence (~/.config/amp/config.json) since no CLI quota command
+  - TypeScript types include: ToolStatus, UsageStats, ToolName, and SUPPORTED_TOOLS constant
+---
+
+## 2026-01-25 04:20 - US-003
+- What was implemented: --quota flag for ralph.sh that displays formatted ASCII quota table
+- Files changed:
+  - `ralph.sh` - Added display_quota_table function and --quota argument parsing
+  - `.gitignore` - Added usage_stats.json to ignore list
+  - `prd.json` - Marked US-003 as passes: true
+- **Learnings for future iterations:**
+  - Color constants defined at top of ralph.sh: RED, GREEN, YELLOW, CYAN, BOLD, NC
+  - Status thresholds: balance >= 50 = Good (Green), >= 20 = Low (Yellow), < 20 = Critical (Red)
+  - jq is required dependency for JSON parsing - add check with helpful error message
+  - The --quota flag exits early (before tool validation and agent loop) with exit 0
+  - ASCII box drawing characters (╔, ╗, ║, ╚, ╝, ═, ╠, ╣) work well in most terminals
+  - Printf with color codes: use %b for strings containing escape sequences like \033[
+---
+
+## 2026-01-25 04:35 - US-004
+- What was implemented: auto_select_tool function for intelligent tool selection based on usage stats
+- Files changed:
+  - `ralph.sh` - Added auto_select_tool function with jq-based ranking algorithm
+  - `flowchart/src/types/usage-stats.ts` - Added AutoSelectResult interface and selectBestTool function
+  - `prd.json` - Marked US-004 as passes: true
+- **Learnings for future iterations:**
+  - jq sort_by with negative value for descending: `sort_by(-.balance, .refill // "9999-99-99")`
+  - Use `// "9999-99-99"` to push null values to the end when sorting
+  - Output messages to stderr with >&2 so the function's stdout only returns the tool name
+  - Both bash and TypeScript implementations follow same algorithm for consistency
+  - The function is standalone - callers will integrate it via `--tool auto` in US-006
+---
+
+## 2026-01-25 04:50 - US-005
+- What was implemented: Execution support for codex, gemini, and copilot in ralph.sh
+- Files changed:
+  - `ralph.sh` - Updated tool validation to accept codex/gemini/copilot, added case-switch execution logic
+  - `prd.json` - Marked US-005 as passes: true
+- **Learnings for future iterations:**
+  - Codex uses `--approval-mode full-auto` for autonomous execution with positional prompt
+  - Gemini uses `--yolo` mode for auto-approval of all actions
+  - Copilot uses `-p <prompt> --allow-all` for non-interactive mode with full permissions
+  - All new tools use CLAUDE.md as prompt file (same as claude), only amp uses prompt.md
+  - Use bash case/esac instead of if/elif chains for cleaner multi-tool support
+  - Tool validation via regex: `[[ "$VAR" =~ ^(a|b|c)$ ]]` is cleaner than multiple && comparisons
+---

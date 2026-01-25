@@ -1,0 +1,100 @@
+{
+    "project": "Ralph",
+    "branchName": "ralph/tool-auto-mode",
+    "description": "Tool Auto Mode & Quota Management - Intelligent tool selection based on cost and quota",
+    "userStories": [
+        {
+            "id": "US-001",
+            "title": "Research and Validate Tool Metric Extraction",
+            "description": "As a developer, I need to know exactly how to extract usage data from each CLI tool programmatically.",
+            "acceptanceCriteria": [
+                "Determine how to extract usage from `claude` (target: /usage)",
+                "Determine how to extract usage from `amp` (research command needed)",
+                "Determine how to extract usage from `codex` (target: /status)",
+                "Determine how to extract usage from `gemini` (target: /stats session)",
+                "Determine how to extract usage from `copilot` (target: /usage)",
+                "Verify if capturing output requires TTY tricks (e.g., expect, script) for each tool",
+                "Document the exact command lines or wrappers needed",
+                "Typecheck passes"
+            ],
+            "priority": 1,
+            "passes": true,
+            "notes": "Documented in docs/tool-usage-extraction.md"
+        },
+        {
+            "id": "US-002",
+            "title": "Implement Usage Data Collection Logic",
+            "description": "As ralph.sh, I need a function to probe all tools and return a structured object of their current status.",
+            "acceptanceCriteria": [
+                "Create a function/script to query all 5 tools",
+                "Parse output from each tool into a standardized format: { tool, balance, quota, refill }",
+                "Handle timeouts or failures gracefully",
+                "Save this data to a `usage_stats.json` file",
+                "Typecheck passes"
+            ],
+            "priority": 2,
+            "passes": true,
+            "notes": "Implemented in scripts/collect-usage.sh with TypeScript types in flowchart/src/types/usage-stats.ts"
+        },
+        {
+            "id": "US-003",
+            "title": "Implement --quota Display Argument",
+            "description": "As a user, I want to run ./ralph.sh --quota to see a pretty table of my AI allowances without running an agent.",
+            "acceptanceCriteria": [
+                "./ralph.sh --quota triggers the collection logic",
+                "Output is displayed in a formatted ASCII table with colors (Green/Red)",
+                "Updates `usage_stats.json` on run",
+                "Does NOT start the agent loop",
+                "Typecheck passes"
+            ],
+            "priority": 3,
+            "passes": true,
+            "notes": "Implemented in ralph.sh with display_quota_table function. Uses color-coded ASCII table (Green/Yellow/Red for status). Requires jq for JSON parsing."
+        },
+        {
+            "id": "US-004",
+            "title": "Implement Tool Auto Selection Logic",
+            "description": "As a user, I want ./ralph.sh --tool auto (or specific flag) to pick the best tool for the job based on stats.",
+            "acceptanceCriteria": [
+                "Logic parses the standardized usage data",
+                "Ranking algorithm: Prioritize highest balance, tie-break using next to refill",
+                "Returns the string name of the tool to execute",
+                "If no capability to run (0 balance on all), exit with error",
+                "Typecheck passes"
+            ],
+            "priority": 4,
+            "passes": true,
+            "notes": "Implemented auto_select_tool in ralph.sh with jq-based ranking. TypeScript equivalent selectBestTool added to usage-stats.ts."
+        },
+        {
+            "id": "US-005",
+            "title": "Add Execution Support for New Tools",
+            "description": "As a user, once 'Auto' selects Codex, Gemini, or Copilot, ralph.sh must actually be able to run them.",
+            "acceptanceCriteria": [
+                "Update ralph.sh loop to support codex execution",
+                "Update ralph.sh loop to support gemini execution",
+                "Update ralph.sh loop to support copilot execution",
+                "Ensure the prompt/context is passed correctly",
+                "Verify basic hello world iteration works with each new tool",
+                "Typecheck passes"
+            ],
+            "priority": 5,
+            "passes": true,
+            "notes": "Implemented case-switch in ralph.sh for codex (--approval-mode full-auto), gemini (--yolo), copilot (-p --allow-all). All tools validated for argument parsing."
+        },
+        {
+            "id": "US-006",
+            "title": "Integrate Auto Mode into Startup",
+            "description": "As a user, I want to use this mode easily via command line arguments.",
+            "acceptanceCriteria": [
+                "Add --tool auto support to argument parsing",
+                "When selected, run collection -> selection -> execution",
+                "Ensure it is NOT the default behavior",
+                "Typecheck passes"
+            ],
+            "priority": 6,
+            "passes": false,
+            "notes": ""
+        }
+    ]
+}

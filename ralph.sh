@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ralph Wiggum - Long-running AI agent loop
-# Usage: ./ralph.sh [--tool amp|claude] [--quota] [max_iterations]
+# Usage: ./ralph.sh [--tool amp|claude|codex|gemini|copilot] [--quota] [max_iterations]
 
 set -e
 
@@ -180,8 +180,9 @@ if [ "$SHOW_QUOTA" = true ]; then
 fi
 
 # Validate tool choice
-if [[ "$TOOL" != "amp" && "$TOOL" != "claude" ]]; then
-  echo "Error: Invalid tool '$TOOL'. Must be 'amp' or 'claude'."
+VALID_TOOLS="amp|claude|codex|gemini|copilot"
+if [[ ! "$TOOL" =~ ^($VALID_TOOLS)$ ]]; then
+  echo "Error: Invalid tool '$TOOL'. Must be one of: $VALID_TOOLS"
   exit 1
 fi
 
@@ -239,12 +240,30 @@ for i in $(seq 1 $MAX_ITERATIONS); do
   echo "==============================================================="
 
   # Run the selected tool with the ralph prompt
-  if [[ "$TOOL" == "amp" ]]; then
-    OUTPUT=$(cat "$SCRIPT_DIR/prompt.md" | amp --dangerously-allow-all 2>&1 | tee /dev/stderr) || true
-  else
-    # Claude Code: use --dangerously-skip-permissions for autonomous operation, --print for output
-    OUTPUT=$(claude --dangerously-skip-permissions --print < "$SCRIPT_DIR/CLAUDE.md" 2>&1 | tee /dev/stderr) || true
-  fi
+  PROMPT_FILE="$SCRIPT_DIR/CLAUDE.md"
+
+  case "$TOOL" in
+    amp)
+      # Amp: use prompt.md for amp-specific instructions
+      OUTPUT=$(cat "$SCRIPT_DIR/prompt.md" | amp --dangerously-allow-all 2>&1 | tee /dev/stderr) || true
+      ;;
+    claude)
+      # Claude Code: use --dangerously-skip-permissions for autonomous operation, --print for output
+      OUTPUT=$(claude --dangerously-skip-permissions --print < "$PROMPT_FILE" 2>&1 | tee /dev/stderr) || true
+      ;;
+    codex)
+      # Codex: use full-auto approval mode for autonomous operation
+      OUTPUT=$(codex --approval-mode full-auto "$(cat "$PROMPT_FILE")" 2>&1 | tee /dev/stderr) || true
+      ;;
+    gemini)
+      # Gemini: use --yolo mode for auto-approval of all actions
+      OUTPUT=$(gemini --yolo "$(cat "$PROMPT_FILE")" 2>&1 | tee /dev/stderr) || true
+      ;;
+    copilot)
+      # Copilot: use -p for non-interactive mode with --allow-all for full permissions
+      OUTPUT=$(copilot -p "$(cat "$PROMPT_FILE")" --allow-all 2>&1 | tee /dev/stderr) || true
+      ;;
+  esac
   
   # Check for completion signal
   if echo "$OUTPUT" | grep -q "<promise>COMPLETE</promise>"; then
