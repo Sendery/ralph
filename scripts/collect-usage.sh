@@ -8,9 +8,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 OUTPUT_FILE="${1:-$SCRIPT_DIR/../usage_stats.json}"
 TIMEOUT_SECONDS=10
 
-# Function to strip ANSI escape codes
+# Function to strip ANSI escape codes (comprehensive)
 strip_ansi() {
-  sed 's/\x1b\[[0-9;]*m//g' | sed 's/\x1b\[K//g' | tr -d '\r'
+  # Remove all ANSI escape sequences including colors, cursor movements, etc.
+  sed 's/\x1b\[[0-9;]*[a-zA-Z]//g' | \
+  sed 's/\x1b\][^\\]*\\//g' | \
+  sed 's/\x1b\[?[0-9]*[a-zA-Z]//g' | \
+  sed 's/\x1b(B//g' | \
+  tr -d '\r'
 }
 
 # Function to create a tool status JSON object
@@ -71,7 +76,7 @@ query_claude() {
   }
 
   # Parse output - look for quota/balance info
-  # Claude typically shows: "You have X% of your daily quota remaining"
+  # Claude shows: "XX% used" - we need to extract and calculate remaining
   local balance=100
   local quota=100
   local available=true
@@ -79,8 +84,14 @@ query_claude() {
   if echo "$output" | grep -qi "rate.limit\|limit.reached\|no.*quota\|exceeded"; then
     balance=0
     available=false
-  elif echo "$output" | grep -qiE "[0-9]+%"; then
-    balance=$(echo "$output" | grep -oE "[0-9]+" | head -1)
+  elif echo "$output" | grep -qiE "[0-9]+%.*used"; then
+    # Extract "XX% used" and calculate remaining balance
+    local used
+    used=$(echo "$output" | grep -oE "[0-9]+%[[:space:]]*used" | head -1 | grep -oE "^[0-9]+")
+    # Validate it's a number between 0-100
+    if [[ "$used" =~ ^[0-9]+$ ]] && [ "$used" -ge 0 ] && [ "$used" -le 100 ]; then
+      balance=$((100 - used))
+    fi
   fi
 
   create_status "claude" "$balance" "$quota" null "$available" null
