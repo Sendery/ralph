@@ -14,6 +14,53 @@ CYAN='\033[0;36m'
 BOLD='\033[1m'
 NC='\033[0m' # No Color
 
+# Function to auto-select the best tool based on usage stats
+# Returns: tool name (claude, amp, codex, gemini, copilot)
+# Exit 1 if no tools available with balance > 0
+auto_select_tool() {
+  local usage_file="$SCRIPT_DIR/usage_stats.json"
+
+  # Check for jq dependency
+  if ! command -v jq &> /dev/null; then
+    echo -e "${RED}Error: 'jq' is required but not installed.${NC}" >&2
+    echo "Install with: sudo apt install jq (Debian/Ubuntu) or brew install jq (macOS)" >&2
+    exit 1
+  fi
+
+  # Collect fresh usage statistics
+  echo -e "${CYAN}Collecting usage statistics for auto-selection...${NC}" >&2
+  bash "$SCRIPT_DIR/scripts/collect-usage.sh" "$usage_file" > /dev/null 2>&1 || {
+    echo -e "${RED}Error: Failed to collect usage statistics${NC}" >&2
+    exit 1
+  }
+
+  if [ ! -f "$usage_file" ]; then
+    echo -e "${RED}Error: Usage stats file not found${NC}" >&2
+    exit 1
+  fi
+
+  # Find the best tool using jq:
+  # 1. Filter to available tools with balance > 0
+  # 2. Sort by balance (descending), then by refill time (null last, soonest first for tie-break)
+  # 3. Return the first tool name
+  local best_tool
+  best_tool=$(jq -r '
+    .tools
+    | map(select(.available == true and .balance > 0))
+    | sort_by(-.balance, .refill // "9999-99-99")
+    | .[0].tool // empty
+  ' "$usage_file")
+
+  if [ -z "$best_tool" ]; then
+    echo -e "${RED}Error: No tools available with remaining balance.${NC}" >&2
+    echo -e "${YELLOW}Run './ralph.sh --quota' to see current tool status.${NC}" >&2
+    exit 1
+  fi
+
+  echo -e "${GREEN}Auto-selected tool: ${BOLD}$best_tool${NC}" >&2
+  echo "$best_tool"
+}
+
 # Function to display quota table
 display_quota_table() {
   local usage_file="$SCRIPT_DIR/usage_stats.json"
