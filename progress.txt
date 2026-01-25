@@ -83,3 +83,15 @@ Started: Sun Jan 25 03:59:35 CET 2026
   - Use bash case/esac instead of if/elif chains for cleaner multi-tool support
   - Tool validation via regex: `[[ "$VAR" =~ ^(a|b|c)$ ]]` is cleaner than multiple && comparisons
 ---
+
+## 2026-01-26 - US-006
+- What was implemented: Integrated auto mode into ralph.sh startup argument parsing
+- Files changed:
+  - `ralph.sh` - Added 'auto' to VALID_TOOLS, updated usage comment, added auto_select_tool() call when --tool auto
+  - `prd.json` - Marked US-006 as passes: true
+- **Learnings for future iterations:**
+  - Auto mode integration was minimal since prior stories built the pieces (US-004 created auto_select_tool, US-005 added execution support)
+  - The flow when using --tool auto: parse args -> validate tool (auto allowed) -> call auto_select_tool() -> execute selected tool in main loop
+  - Uncommitted changes in working directory may contain partial implementations from prior iterations - check git diff before starting
+  - Default tool remains 'amp' - auto mode is opt-in only
+---

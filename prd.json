@@ -93,8 +93,8 @@
                 "Typecheck passes"
             ],
             "priority": 6,
-            "passes": false,
-            "notes": ""
+            "passes": true,
+            "notes": "Integrated via --tool auto argument. Auto calls auto_select_tool() which runs collection->selection, then tool executes in main loop. Default remains 'amp'."
         }
     ]
 }
