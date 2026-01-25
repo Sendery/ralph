@@ -1,6 +1,6 @@
 #!/bin/bash
 # Ralph Wiggum - Long-running AI agent loop
-# Usage: ./ralph.sh [--tool amp|claude|codex|gemini|copilot] [--quota] [max_iterations]
+# Usage: ./ralph.sh [--tool amp|claude|codex|gemini|copilot|auto] [--quota] [max_iterations]
 
 set -e
 
@@ -179,11 +179,16 @@ if [ "$SHOW_QUOTA" = true ]; then
   exit 0
 fi
 
-# Validate tool choice
-VALID_TOOLS="amp|claude|codex|gemini|copilot"
+# Validate tool choice (auto is valid but will be resolved to a specific tool)
+VALID_TOOLS="amp|claude|codex|gemini|copilot|auto"
 if [[ ! "$TOOL" =~ ^($VALID_TOOLS)$ ]]; then
   echo "Error: Invalid tool '$TOOL'. Must be one of: $VALID_TOOLS"
   exit 1
+fi
+
+# If auto mode, run collection -> selection to determine best tool
+if [ "$TOOL" = "auto" ]; then
+  TOOL=$(auto_select_tool)
 fi
 
 PRD_FILE="$SCRIPT_DIR/prd.json"
