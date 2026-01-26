@@ -61,7 +61,56 @@ auto_select_tool() {
   echo "$best_tool"
 }
 
-# Function to display quota table
+# Helper function to format time until reset
+format_time_until() {
+  local target_time="$1"
+  if [ -z "$target_time" ] || [ "$target_time" = "null" ]; then
+    echo "N/A"
+    return
+  fi
+
+  # Parse ISO timestamp and calculate difference
+  local target_epoch now_epoch diff_seconds
+  target_epoch=$(date -d "$target_time" +%s 2>/dev/null || date -j -f "%Y-%m-%dT%H:%M:%S" "$target_time" +%s 2>/dev/null) || {
+    echo "N/A"
+    return
+  }
+  now_epoch=$(date +%s)
+  diff_seconds=$((target_epoch - now_epoch))
+
+  if [ "$diff_seconds" -lt 0 ]; then
+    echo "Now"
+    return
+  fi
+
+  local hours=$((diff_seconds / 3600))
+  local minutes=$(((diff_seconds % 3600) / 60))
+
+  if [ "$hours" -gt 24 ]; then
+    local days=$((hours / 24))
+    echo "${days}d ${hours}h"
+  elif [ "$hours" -gt 0 ]; then
+    echo "${hours}h ${minutes}m"
+  else
+    echo "${minutes}m"
+  fi
+}
+
+# Helper function to format expiration date
+format_expiration() {
+  local expires_at="$1"
+  if [ -z "$expires_at" ] || [ "$expires_at" = "null" ]; then
+    echo "N/A"
+    return
+  fi
+
+  # Extract just the date part
+  local date_part
+  date_part=$(echo "$expires_at" | cut -dT -f1)
+  echo "$date_part"
+}
+
+# Function to display quota table (enhanced version)
 display_quota_table() {
   local usage_file="$SCRIPT_DIR/usage_stats.json"
 
@@ -89,24 +138,55 @@ display_quota_table() {
   local timestamp
   timestamp=$(jq -r '.timestamp' "$usage_file")
 
-  # Print header
-  echo -e "${BOLD}╔════════════════════════════════════════════════════════════════╗${NC}"
-  echo -e "${BOLD}║                    AI Tool Quota Status                        ║${NC}"
-  echo -e "${BOLD}╠════════════════════════════════════════════════════════════════╣${NC}"
-  printf "${BOLD}║${NC} %-10s │ %-8s │ %-8s │ %-10s │ %-12s ${BOLD}║${NC}\n" "Tool" "Balance" "Quota" "Available" "Status"
-  echo -e "${BOLD}╠════════════════════════════════════════════════════════════════╣${NC}"
+  # Print header - wider table for more info
+  echo -e "${BOLD}╔═══════════════════════════════════════════════════════════════════════════════════════════════╗${NC}"
+  echo -e "${BOLD}║                                    AI Tool Quota Status                                       ║${NC}"
+  echo -e "${BOLD}╠═══════════════════════════════════════════════════════════════════════════════════════════════╣${NC}"
+  printf "${BOLD}║${NC} %-9s │ %-12s │ %-8s │ %-8s │ %-8s │ %-10s │ %-12s │ %-8s ${BOLD}║${NC}\n" \
+    "Tool" "Plan" "Balance" "Daily %" "Period" "Resets In" "Expires" "Status"
+  echo -e "${BOLD}╠═══════════════════════════════════════════════════════════════════════════════════════════════╣${NC}"
 
   # Read and display each tool
   local tools_count
   tools_count=$(jq '.tools | length' "$usage_file")
 
   for i in $(seq 0 $((tools_count - 1))); do
-    local tool balance quota available error
+    local tool balance daily_usage quota_period refill available plan_name plan_expires error
     tool=$(jq -r ".tools[$i].tool" "$usage_file")
     balance=$(jq -r ".tools[$i].balance" "$usage_file")
-    quota=$(jq -r ".tools[$i].quota" "$usage_file")
+    daily_usage=$(jq -r ".tools[$i].dailyUsage // \"--\"" "$usage_file")
+    quota_period=$(jq -r ".tools[$i].quotaPeriod // \"daily\"" "$usage_file")
+    refill=$(jq -r ".tools[$i].refill // empty" "$usage_file")
     available=$(jq -r ".tools[$i].available" "$usage_file")
+    plan_name=$(jq -r ".tools[$i].plan.name // \"--\"" "$usage_file")
+    plan_expires=$(jq -r ".tools[$i].plan.expiresAt // empty" "$usage_file")
     error=$(jq -r ".tools[$i].error // empty" "$usage_file")
+
+    # Format time until reset
+    local resets_in
+    resets_in=$(format_time_until "$refill")
+
+    # Format expiration date
+    local expires_text
+    expires_text=$(format_expiration "$plan_expires")
+
+    # Format daily usage
+    local daily_text
+    if [ "$daily_usage" = "null" ] || [ "$daily_usage" = "--" ]; then
+      daily_text="--"
+    else
+      daily_text="${daily_usage}%"
+    fi
+
+    # Capitalize quota period
+    local period_text
+    case "$quota_period" in
+      daily) period_text="Daily" ;;
+      weekly) period_text="Weekly" ;;
+      monthly) period_text="Monthly" ;;
+      unlimited) period_text="Unlimit" ;;
+      *) period_text="$quota_period" ;;
+    esac
 
     # Determine color based on balance and availability
     local color status_text
@@ -123,25 +203,32 @@ display_quota_table() {
       fi
     else
       color="${RED}"
-      status_text="Unavailable"
+      status_text="Unavail"
     fi
 
-    # Format available as Yes/No
-    local avail_text
-    if [ "$available" = "true" ]; then
-      avail_text="${GREEN}Yes${NC}"
-    else
-      avail_text="${RED}No${NC}"
-    fi
-
-    printf "${BOLD}║${NC} ${color}%-10s${NC} │ %7s%% │ %7s%% │ %-10b │ ${color}%-12s${NC} ${BOLD}║${NC}\n" \
-      "$tool" "$balance" "$quota" "$avail_text" "$status_text"
+    printf "${BOLD}║${NC} ${color}%-9s${NC} │ %-12s │ %7s%% │ %8s │ %-8s │ %10s │ %-12s │ ${color}%-8s${NC} ${BOLD}║${NC}\n" \
+      "$tool" "$plan_name" "$balance" "$daily_text" "$period_text" "$resets_in" "$expires_text" "$status_text"
   done
 
-  echo -e "${BOLD}╚════════════════════════════════════════════════════════════════╝${NC}"
+  echo -e "${BOLD}╚═══════════════════════════════════════════════════════════════════════════════════════════════╝${NC}"
+  echo ""
+
+  # Summary section
+  echo -e "${BOLD}Legend:${NC}"
+  echo -e "  ${GREEN}●${NC} Good (>50%)  ${YELLOW}●${NC} Low (20-50%)  ${RED}●${NC} Critical (<20%) or Unavailable"
   echo ""
   echo -e "${CYAN}Last updated: ${timestamp}${NC}"
-  echo -e "${CYAN}Data saved to: ${usage_file}${NC}"
+
+  # Show best tool recommendation
+  local best_tool best_balance
+  best_tool=$(jq -r '.tools | map(select(.available == true and .balance > 0)) | sort_by(-.balance) | .[0].tool // empty' "$usage_file")
+  best_balance=$(jq -r '.tools | map(select(.available == true and .balance > 0)) | sort_by(-.balance) | .[0].balance // 0' "$usage_file")
+
+  if [ -n "$best_tool" ]; then
+    echo -e "${GREEN}Recommended: ${BOLD}$best_tool${NC}${GREEN} ($best_balance% balance)${NC}"
+  else
+    echo -e "${RED}No tools available with remaining balance${NC}"
+  fi
 }
 
 # Parse arguments

@@ -3,19 +3,44 @@
  */
 
 /**
+ * Quota period type
+ */
+export type QuotaPeriod = 'daily' | 'weekly' | 'monthly' | 'unlimited';
+
+/**
+ * Subscription plan information
+ */
+export interface PlanInfo {
+  /** Plan name (e.g., "Pro", "Plus", "Free", "Enterprise") */
+  name: string;
+  /** Plan tier level for comparison (higher = better) */
+  tier: number;
+  /** Subscription expiration date (ISO8601, null if no expiration) */
+  expiresAt: string | null;
+}
+
+/**
  * Status information for a single AI CLI tool
  */
 export interface ToolStatus {
   /** Tool identifier (claude, amp, codex, gemini, copilot) */
   tool: 'claude' | 'amp' | 'codex' | 'gemini' | 'copilot';
-  /** Current balance/remaining quota (0-100 percentage or raw number) */
+  /** Current balance/remaining quota (0-100 percentage) */
   balance: number;
+  /** Daily usage percentage (0-100, null if not applicable) */
+  dailyUsage: number | null;
+  /** Weekly usage percentage (0-100, null if not applicable) */
+  weeklyUsage: number | null;
   /** Total quota limit */
   quota: number;
+  /** Quota period type */
+  quotaPeriod: QuotaPeriod;
   /** ISO8601 timestamp when quota resets (null if unknown) */
   refill: string | null;
   /** Whether the tool can currently be used */
   available: boolean;
+  /** Subscription plan information */
+  plan: PlanInfo | null;
   /** Error message if any issue occurred during collection */
   error: string | null;
 }
