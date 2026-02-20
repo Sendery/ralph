@@ -4,23 +4,41 @@
 
 Ralph is an autonomous AI agent loop that runs AI coding tools ([Amp](https://ampcode.com) or [Claude Code](https://docs.anthropic.com/en/docs/claude-code)) repeatedly until all PRD items are complete. Each iteration is a fresh instance with clean context. Memory persists via git history, `progress.txt`, and `prd.json`.
 
-Based on [Geoffrey Huntley's Ralph pattern](https://ghuntley.com/ralph/).
+Based on Geoffrey Huntley's Ralph pattern. Now integrated with **Linear** for task management and **Outline** for documentation.
 
-[Read my in-depth article on how I use Ralph](https://x.com/ryancarson/status/2008548371712135632)
+
+[Read the Ryan Carson in-depth article on how he use Ralph](https://x.com/ryancarson/status/2008548371712135632)
 
 ## Prerequisites
 
 - One of the following AI coding tools installed and authenticated:
   - [Amp CLI](https://ampcode.com) (default)
   - [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (`npm install -g @anthropic-ai/claude-code`)
+  - [VSCode Copilot](https://marketplace.visualstudio.com/items?itemName=copilot.copilot)
+  - [Copilot CLI](https://github.com/features/copilot/cli)
 - `jq` installed (`brew install jq` on macOS)
 - A git repository for your project
 
 ## Setup
 
-### Option 1: Copy to your project
+### Option 1: Use the Setup Script (Recommended)
 
-Copy the ralph files into your project:
+Clone this repo
+```bash
+git clone https://github.com/munchkin09/ralph.git
+```
+
+Run the interactive setup script to link Ralph to your target project. This creates symbolic links so your project always uses the latest version of Ralph.
+
+```bash
+./setup_ralph.sh
+```
+
+Follow the prompts to specify your target project directory. The script will automatically configure symbolic links for `ralph.sh`, `CLAUDE.md`, and the `skills` directory (detecting if you use `.claude` or `.github`), plus initialize necessary files.
+
+### Option 2: Manual Copy
+
+If you prefer to copy the files manually:
 
 ```bash
 # From your project root
@@ -80,10 +98,14 @@ Answer the clarifying questions. The skill saves output to `tasks/prd-[feature-n
 Use the Ralph skill to convert the markdown PRD to JSON:
 
 ```
-Load the ralph skill and convert tasks/prd-[feature-name].md to prd.json
+Load the ralph skill and convert tasks/prd-[feature-name].md to prd.json|ralph_stories.json
+
 ```
 
-This creates `prd.json` with user stories structured for autonomous execution.
+This process:
+1. Creates individual tickets in **Linear**.
+2. Generates a `prd.json|ralph_stories.json` file linking these tickets (IDs, URLs) for Ralph to process.
+3. Publishes a summary table to **Outline**.
 
 ### 3. Run Ralph
 
@@ -95,26 +117,46 @@ This creates `prd.json` with user stories structured for autonomous execution.
 ./scripts/ralph/ralph.sh --tool claude [max_iterations]
 ```
 
+```powershell
+# Windows PowerShell (recommended on Windows)
+.\scripts\ralph\ralph.ps1 [max_iterations]
+
+# Windows PowerShell with specific tool
+.\scripts\ralph\ralph.ps1 --tool claude [max_iterations]
+```
+
+```bat
+REM cmd.exe entrypoint
+scripts\ralph\ralph.cmd [max_iterations]
+
+REM cmd.exe with specific tool
+scripts\ralph\ralph.cmd --tool claude [max_iterations]
+```
+
 Default is 10 iterations. Use `--tool amp` or `--tool claude` to select your AI coding tool.
 
 Ralph will:
 1. Create a feature branch (from PRD `branchName`)
 2. Pick the highest priority story where `passes: false`
-3. Implement that single story
-4. Run quality checks (typecheck, tests)
-5. Commit if checks pass
-6. Update `prd.json` to mark story as `passes: true`
-7. Append learnings to `progress.txt`
-8. Repeat until all stories pass or max iterations reached
+3. Update the **Linear** ticket status to `In Progress`
+4. Implement that single story
+5. Run quality checks (typecheck, tests)
+6. Commit if checks pass
+7. Update `prd.json|ralph_stories.json` to mark story as `passes: true`
+8. Update the **Linear** ticket status to `Ready to Verify`
+9. Append learnings to `progress.txt` and update the **Outline** document
+10. Repeat until all stories pass or max iterations reached
 
 ## Key Files
 
 | File | Purpose |
 |------|---------|
-| `ralph.sh` | The bash loop that spawns fresh AI instances (supports `--tool amp` or `--tool claude`) |
+| `ralph.sh` | Bash loop for Linux/macOS |
+| `ralph.ps1` | Native PowerShell loop for Windows |
+| `ralph.cmd` | cmd.exe wrapper that runs `ralph.ps1` |
 | `prompt.md` | Prompt template for Amp |
 | `CLAUDE.md` | Prompt template for Claude Code |
-| `prd.json` | User stories with `passes` status (the task list) |
+| `prd.json` | JSON file linking User Stories to Linear tickets and tracking pass status |
 | `prd.json.example` | Example PRD format for reference |
 | `progress.txt` | Append-only learnings for future iterations |
 | `skills/prd/` | Skill for generating PRDs |
