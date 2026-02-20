@@ -117,6 +117,22 @@ This process:
 ./scripts/ralph/ralph.sh --tool claude [max_iterations]
 ```
 
+```powershell
+# Windows PowerShell (recommended on Windows)
+.\scripts\ralph\ralph.ps1 [max_iterations]
+
+# Windows PowerShell with specific tool
+.\scripts\ralph\ralph.ps1 --tool claude [max_iterations]
+```
+
+```bat
+REM cmd.exe entrypoint
+scripts\ralph\ralph.cmd [max_iterations]
+
+REM cmd.exe with specific tool
+scripts\ralph\ralph.cmd --tool claude [max_iterations]
+```
+
 Default is 10 iterations. Use `--tool amp` or `--tool claude` to select your AI coding tool.
 
 Ralph will:
@@ -135,7 +151,9 @@ Ralph will:
 
 | File | Purpose |
 |------|---------|
-| `ralph.sh` | The bash loop that spawns fresh AI instances (supports `--tool amp` or `--tool claude`) |
+| `ralph.sh` | Bash loop for Linux/macOS |
+| `ralph.ps1` | Native PowerShell loop for Windows |
+| `ralph.cmd` | cmd.exe wrapper that runs `ralph.ps1` |
 | `prompt.md` | Prompt template for Amp |
 | `CLAUDE.md` | Prompt template for Claude Code |
 | `prd.json` | JSON file linking User Stories to Linear tickets and tracking pass status |
